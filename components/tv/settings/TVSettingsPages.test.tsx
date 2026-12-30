@@ -221,6 +221,7 @@ describe("a page with rows that have no setting", () => {
       <TVSettingsPage
         page='integrations'
         pieces={{
+          "seerr-sign-in": Nothing,
           "seerr-headers": Nothing,
           "streamystats-disable": Nothing,
           "streamystats-headers": Nothing,
@@ -786,9 +787,11 @@ describe("integrations", () => {
     );
   const inRow = (id: string) => within(screen.getByTestId(`setting-row-${id}`));
 
-  it("shows its rows, Seerr's sign-in left out for now", async () => {
+  it("shows its rows, Seerr's sign-in first", async () => {
     await open();
     expect(rows()).toEqual([
+      "seerr-address",
+      "seerr-connect",
       "seerr-headers",
       "streamyStatsServerUrl",
       "streamyStatsMovieRecommendations",
@@ -803,7 +806,7 @@ describe("integrations", () => {
       "wikidataAwardsEnabled",
       "refresh-plugin-settings",
     ]);
-    expect(preferred()).toEqual(["setting-seerr-headers"]);
+    expect(preferred()).toEqual(["setting-seerr-address"]);
   });
 
   it.each<["streamyStatsServerUrl" | "marlinServerUrl", string, string]>([

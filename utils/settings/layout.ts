@@ -23,6 +23,7 @@ export type KeylessRowId =
   | "current-server"
   | "custom-headers"
   | "local-network"
+  | "seerr-sign-in"
   | "seerr-headers"
   | "streamystats-docs"
   | "streamystats-disable"
@@ -135,6 +136,13 @@ export const KEYLESS_ROWS: Readonly<Record<KeylessRowId, KeylessRow>> = {
     searchKey: "home.settings.search.words.local_network",
     kind: "link",
     platforms: phoneOnly("A TV does not move between networks"),
+  },
+  "seerr-sign-in": {
+    titleKey: "home.settings.plugins.seerr.tv_connect",
+    of: "Seerr",
+    descriptionKey: "home.settings.plugins.seerr.tv_connect_hint",
+    kind: "custom",
+    platforms: tvOnly("A phone has Seerr's own form"),
   },
   "seerr-headers": {
     titleKey: "custom_headers.title",
@@ -563,6 +571,7 @@ export const SETTINGS_LAYOUT: {
                 "seerrServerUrl",
                 "seerrApiKey",
                 "autoLoginSeerr",
+                "seerr-sign-in",
                 "seerr-headers",
               ],
             },

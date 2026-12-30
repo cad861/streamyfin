@@ -17,6 +17,7 @@ import { TVActionRow } from "./rows/TVActionRow";
 import { TVInfoRow } from "./rows/TVInfoRow";
 import { TVTextRow, type TVTextRowProps } from "./rows/TVTextRow";
 import { IntegrationHeaders, JellyfinHeaders } from "./TVHeaderRows";
+import { TVSeerrSignIn } from "./TVSeerrSignIn";
 import { TVSettingsPage } from "./TVSettingsPage";
 
 /** The address the server was added with, and the one the app reaches it at now. */
@@ -130,6 +131,7 @@ const RefreshPluginSettings = ({ about, preferred }: TVRowPlacement) => {
 };
 
 const INTEGRATION_PIECES = {
+  "seerr-sign-in": TVSeerrSignIn,
   "seerr-headers": (row: TVRowPlacement) => (
     <IntegrationHeaders {...row} integration='seerr' />
   ),
