@@ -1,13 +1,8 @@
 name: Telly for iPhone
 
 # Our own build, next to upstream's workflows: it archives the iPhone app on
-# every push to one-app and, once the App Store Connect key is in the
-# repository's secrets, signs it and sends it to TestFlight. Without the key it
-# stops at the archive, which still proves that the app builds.
-#
-# Secrets: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (the whole .p8 file). The
-# key needs the Admin role: Apple lets no other one sign for distribution with
-# a certificate it keeps in its cloud.
+# every push to one-app and leaves it as an artifact of the run, ready to be
+# signed for TestFlight.
 
 on:
   push:
@@ -23,8 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  testflight:
-    name: Build and send to TestFlight
+  build:
+    name: Build the iPhone app
     # Not upstream's xcode-27: there are few of those, and twice in a row none
     # came free in the 15 minutes GitHub waits. The code builds with both.
     runs-on: macos-26
@@ -52,8 +47,7 @@ jobs:
       - name: Generate the Xcode project
         run: bun run prebuild
 
-      # Signed ad hoc, which keeps the entitlements in the app: the export signs
-      # it again for the store. Signing here for real would leave a development
+      # Signed ad hoc: it is signed again for the store. Signing here for real would leave a development
       # certificate behind at every run, and Apple allows only a few.
       - name: Archive
         run: |
@@ -77,60 +71,20 @@ jobs:
             codesign -d --entitlements - --xml "$bundle" 2>/dev/null | plutil -p - || echo "no entitlements"
           done
 
-      - name: App Store Connect key
-        id: key
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      # Unsigned as far as Apple goes: it is signed for TestFlight outside of
+      # GitHub, where the App Store Connect key and the certificate stay.
+      - name: Pack the app
         run: |
-          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ]; then
-            echo "::notice title=Not sent to TestFlight::The app builds. Add ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 to the repository's secrets to send it."
-            exit 0
-          fi
-          umask 077
-          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/key.p8"
-          echo "present=true" >> "$GITHUB_OUTPUT"
+          mkdir -p build/Payload
+          cp -R "$ARCHIVE/Products/Applications/Telly.app" build/Payload/
+          cd build && zip -qry Telly-unsigned.ipa Payload
+          tar czf Telly-dSYMs.tar.gz -C "$ARCHIVE" dSYMs
 
-      # In two steps: the first one registers the app's identifiers, which the
-      # app has to be created with in App Store Connect before the second works.
-      - name: Sign for the App Store
-        if: steps.key.outputs.present == 'true'
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          options() {
-            cat <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>$1</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>teamID</key><string>8F77Y77FXW</string>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict></plist>
-          PLIST
-          }
-          options export > "$RUNNER_TEMP/export.plist"
-          options upload > "$RUNNER_TEMP/upload.plist"
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath build/signed \
-            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
-
-      - name: Send to TestFlight
-        if: steps.key.outputs.present == 'true'
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath build/upload \
-            -exportOptionsPlist "$RUNNER_TEMP/upload.plist" -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
-
-      - name: Remove the key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/key.p8"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: telly-ios-${{ github.run_number }}
+          path: |
+            build/Telly-unsigned.ipa
+            build/Telly-dSYMs.tar.gz
+          retention-days: 7
+          if-no-files-found: error
