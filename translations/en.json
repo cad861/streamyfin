@@ -1502,6 +1502,7 @@
     "title": "Requests",
     "downloading": "Downloading",
     "waiting": "Waiting",
+    "stuck": "Needs attention",
     "nothing": "Nothing is downloading or waiting. Search for a film or series to request it.",
     "not_connected": "Connect Seerr in Settings to see your requests and downloads here.",
     "failed": "Could not reach Seerr",

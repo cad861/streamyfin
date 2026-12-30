@@ -87,6 +87,13 @@ export const SEERR_DOWNLOAD_REFRESH_MS = 15_000;
 export const SEERR_TRACKED_MEDIA_TAKE = 200;
 export const SEERR_WAITING_REQUESTS_TAKE = 100;
 export const SEERR_DOWNLOAD_LINES = 3;
+/** How often Radarr's and Sonarr's own queues are read, and how long one may take. */
+export const ARR_QUEUE_REFRESH_MS = 5_000;
+export const ARR_QUEUE_TIMEOUT_MS = 5_000;
+/** All of a queue in one answer: ten entries is what they give unless asked. */
+export const ARR_QUEUE_PAGE_SIZE = 1000;
+/** How long the servers' addresses stand before Seerr is asked again. */
+export const ARR_SERVERS_STALE_MS = 10 * 60 * 1000;
 export const SEERR_TV_DOWNLOAD_LINES = 2;
 
 /** The fade at the edge of a request card's season row where more is hidden. */

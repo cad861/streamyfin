@@ -15,7 +15,7 @@ const MINUTE_MS = 60_000;
 
 /** What a title being downloaded shows, for the phone's row and the TV's card. */
 export const useDownloadCard = (
-  { mediaType, tmdbId, lines }: ActiveTitle,
+  { mediaType, tmdbId, name, lines }: ActiveTitle,
   shown: number,
 ) => {
   const { t } = useTranslation();
@@ -33,7 +33,8 @@ export const useDownloadCard = (
   };
 
   // The time left while it moves, the reason when it does not.
-  const status = ({ state, completesAt }: DownloadLine): string => {
+  const status = ({ state, completesAt, reason }: DownloadLine): string => {
+    if (state === "attention" && reason) return reason;
     if (state !== "downloading" || completesAt === undefined)
       return stateText[state];
     // Seerr reads the queue once a minute: an end just past is a minute away.
@@ -47,7 +48,7 @@ export const useDownloadCard = (
   return {
     details,
     canRequest,
-    title: getTitle(details),
+    title: (details && getTitle(details)) || name,
     year: getYear(details),
     posterSrc:
       seerrApi?.imageProxy(details?.posterPath, "w300_and_h450_face") ?? "",

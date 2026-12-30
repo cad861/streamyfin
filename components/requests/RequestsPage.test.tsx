@@ -11,6 +11,7 @@ import { TVRequestsPage } from "./TVRequestsPage";
 
 const ADMIN = 2;
 const mockSeerr = {
+  arrServers: jest.fn(),
   requests: jest.fn(),
   trackedMedia: jest.fn(),
   movieDetails: jest.fn(),
@@ -43,6 +44,12 @@ jest.mock("expo-router", () => ({
   ...jest.requireActual("@/test-utils/expoRouterModule"),
   useIsFocused: () => true,
   useSegments: () => ["(auth)", "(tabs)", "(more)", "requests"],
+}));
+
+const mockReadQueues = jest.fn();
+// The network Radarr and Sonarr are on. Spec: utils/seerr/arrQueue.test.ts.
+jest.mock("@/utils/seerr/arrQueue", () => ({
+  readQueues: (...args: unknown[]) => mockReadQueues(...args),
 }));
 
 const download = (over: Partial<DownloadingItem>): DownloadingItem =>
@@ -94,6 +101,8 @@ const show = (page: React.ReactElement) =>
 beforeEach(() => {
   mockConnected = true;
   mockPermissions = ADMIN;
+  mockSeerr.arrServers.mockResolvedValue([]);
+  mockReadQueues.mockResolvedValue(undefined);
   mockSeerr.requests.mockResolvedValue({ results: [WAITING] });
   mockSeerr.trackedMedia.mockImplementation(async (filter: string) => ({
     results: filter === "processing" ? [FILM] : [],
@@ -112,6 +121,45 @@ describe.each([
     expect(screen.getByText("75%")).toBeTruthy();
     expect(screen.getByText("requests.state.paused")).toBeTruthy();
     expect(await screen.findByText(/A series/)).toBeTruthy();
+    await view.unmount();
+  });
+
+  // Seerr reads ten entries of a queue: what came after was nowhere to be seen.
+  test("shows what Radarr itself is fetching over Seerr's account of it", async () => {
+    mockReadQueues.mockImplementation(async (type: string) =>
+      type === "radarr"
+        ? [
+            {
+              key: "movie-30",
+              mediaType: MediaType.MOVIE,
+              name: "The eleventh film",
+              lines: [
+                { id: "K", episodes: [], progress: 42, state: "downloading" },
+              ],
+            },
+            {
+              key: "movie-31",
+              mediaType: MediaType.MOVIE,
+              name: "A stuck film",
+              lines: [
+                {
+                  id: "S",
+                  episodes: [],
+                  progress: 100,
+                  state: "attention",
+                  reason: "Not an upgrade",
+                },
+              ],
+            },
+          ]
+        : undefined,
+    );
+    const view = await show(<Page />);
+    expect(await screen.findByText(/The eleventh film/)).toBeTruthy();
+    expect(screen.getByText("42%")).toBeTruthy();
+    expect(screen.getByText("requests.stuck")).toBeTruthy();
+    expect(screen.getByText("Not an upgrade")).toBeTruthy();
+    expect(screen.queryByText(/A film/)).toBeNull();
     await view.unmount();
   });
 
@@ -139,5 +187,6 @@ test("does not ask a plain user's Seerr for everyone's titles", async () => {
   const view = await show(<RequestsPage />);
   expect(await screen.findByText(/A series/)).toBeTruthy();
   expect(mockSeerr.trackedMedia).not.toHaveBeenCalled();
+  expect(mockSeerr.arrServers).not.toHaveBeenCalled();
   await view.unmount();
 });

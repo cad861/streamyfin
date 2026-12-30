@@ -20,9 +20,10 @@ export const TVRequestsPage: React.FC = () => {
   const typography = useScaledTVTypography();
   const sizes = useScaledTVSizes();
   const insets = useSafeAreaInsets();
-  const { connected, active, waiting, isLoading, failed } = useSeerrDownloads();
+  const { connected, active, stuck, waiting, isLoading, failed } =
+    useSeerrDownloads();
 
-  if (active.length === 0 && waiting.length === 0) {
+  if (active.length + waiting.length + stuck.length === 0) {
     const message = !connected
       ? t("requests.not_connected")
       : failed
@@ -76,6 +77,14 @@ export const TVRequestsPage: React.FC = () => {
           data={waiting}
           keyExtractor={({ id }) => String(id)}
           renderItem={(request) => <TVRequestCard request={request} />}
+        />
+      )}
+      {stuck.length > 0 && (
+        <TVSeerrRow
+          title={t("requests.stuck")}
+          data={stuck}
+          keyExtractor={({ key }) => key}
+          renderItem={(download) => <TVDownloadCard download={download} />}
         />
       )}
     </ScrollView>

@@ -28,6 +28,7 @@ import {
 } from "@/utils/customHeaders";
 import { isAbortLikeError } from "@/utils/errors";
 import { logAndCaptureError, writeErrorLog, writeToLog } from "@/utils/log";
+import type { ArrServer } from "@/utils/seerr/arrQueue";
 import { settleSeerrFailure } from "@/utils/seerr/errorReporting";
 import { episodeStillUrl, tmdbImageUrl } from "@/utils/seerr/images";
 import {
@@ -641,6 +642,14 @@ export class SeerrApi {
         }
         return issue;
       });
+  }
+
+  /** The Radarr or Sonarr servers with their keys, which only an administrator gets. */
+  async arrServers(type: "radarr" | "sonarr"): Promise<ArrServer[]> {
+    const { data } = await this.axios.get<unknown>(
+      `${Endpoints.API_V1 + Endpoints.SETTINGS}/${type}`,
+    );
+    return Array.isArray(data) ? data : [];
   }
 
   async service(type: "radarr" | "sonarr") {

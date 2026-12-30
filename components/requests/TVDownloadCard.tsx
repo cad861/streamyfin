@@ -44,18 +44,19 @@ export const TVDownloadCard: React.FC<{ download: ActiveTitle }> = ({
     color: SeerrCardColors.requester,
   };
 
-  if (!details) return <View style={card} />;
+  if (!title) return <View style={card} />;
 
   // The card has the height of a poster: two bars at most, the rest counted.
   const single = lines.length === 1;
   return (
     <TVFocusablePoster
-      onPress={() =>
+      onPress={() => {
+        if (!details) return;
         router.push({
           pathname: "/(auth)/(tabs)/(search)/seerr/page",
           params: { id: String(details.id), mediaType: download.mediaType },
-        })
-      }
+        });
+      }}
     >
       <View style={card}>
         {!!backdropSrc && (

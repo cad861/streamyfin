@@ -10,8 +10,9 @@ import {
 
 /*
  * What Radarr and Sonarr are fetching, as the Requests page shows it. Seerr
- * reads their queues every minute and hangs each entry on its title, so the
- * app needs neither their addresses nor their keys.
+ * reads their queues every minute and hangs each entry on its title, which
+ * anyone may see. It reads the first ten entries only: an administrator's app
+ * asks Radarr and Sonarr themselves (arrQueue.ts), this is what the others get.
  */
 
 export type DownloadState =
@@ -27,13 +28,18 @@ export interface DownloadLine {
   state: DownloadState;
   /** When it should be done, in epoch milliseconds, if anyone knows. */
   completesAt?: number;
+  /** What Radarr or Sonarr says is wrong, in its own words. */
+  reason?: string;
 }
 
 /** A title with at least one download under way. */
 export interface ActiveTitle {
   key: string;
   mediaType: MediaType;
-  tmdbId: number;
+  /** Missing when Sonarr does not know the series' number at TMDB. */
+  tmdbId?: number;
+  /** Its name, when the queue has it, to show before Seerr's details are in. */
+  name?: string;
   lines: DownloadLine[];
 }
 
@@ -52,7 +58,10 @@ export const downloadState = (status?: string | null): DownloadState =>
   STATES[status?.toLowerCase() ?? ""] ?? "queued";
 
 /** Kept under 100 until nothing is left: 99.6% is not done. */
-const progressOf = ({ size, sizeLeft }: DownloadingItem): number => {
+export const progressOf = ({
+  size,
+  sizeLeft,
+}: Pick<DownloadingItem, "size" | "sizeLeft">): number => {
   if (!size) return 0;
   const percent = ((size - sizeLeft) / size) * 100;
   return Math.max(0, Math.min(sizeLeft > 0 ? 99 : 100, Math.round(percent)));
@@ -102,14 +111,22 @@ export const episodesLabel = (episodes: DownloadLine["episodes"]): string => {
 const STATE_ORDER: DownloadState[] = [
   "downloading",
   "importing",
-  "attention",
-  "paused",
   "queued",
+  "paused",
+  "attention",
 ];
 
-const byProgress = (a: DownloadLine, b: DownloadLine) =>
+export const byProgress = (a: DownloadLine, b: DownloadLine) =>
   STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) ||
   b.progress - a.progress;
+
+/** The titles in the order the page lists them, each one's lines sorted. */
+export const inOrder = (titles: ActiveTitle[]): ActiveTitle[] =>
+  [...titles].sort((a, b) => byProgress(a.lines[0], b.lines[0]));
+
+/** A title nothing moves for: every download of it waits for somebody. */
+export const isStuck = ({ lines }: ActiveTitle): boolean =>
+  lines.every(({ state }) => state === "attention");
 
 type TrackedMedia = Pick<
   MediaInfo,
@@ -132,9 +149,7 @@ export const activeTitles = (media: TrackedMedia[]): ActiveTitle[] => {
     ]).sort(byProgress);
     if (lines.length > 0) titles.set(key, { key, mediaType, tmdbId, lines });
   }
-  return [...titles.values()].sort((a, b) =>
-    byProgress(a.lines[0], b.lines[0]),
-  );
+  return inOrder([...titles.values()]);
 };
 
 /**

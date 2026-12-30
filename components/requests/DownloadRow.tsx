@@ -15,7 +15,7 @@ export const DownloadRow: React.FC<{ download: ActiveTitle }> = ({
 }) => {
   const { details, canRequest, title, year, posterSrc, lines, moreText } =
     useDownloadCard(download, SEERR_DOWNLOAD_LINES);
-  if (!details) return <RequestRowPlaceholder />;
+  if (!title) return <RequestRowPlaceholder />;
 
   return (
     <TouchableSeerrRouter

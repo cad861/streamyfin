@@ -27,7 +27,7 @@ const Message: React.FC<{ text: string }> = ({ text }) => (
 export const RequestsPage: React.FC = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { connected, active, waiting, isLoading, failed, refetch } =
+  const { connected, active, stuck, waiting, isLoading, failed, refetch } =
     useSeerrDownloads();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -37,19 +37,17 @@ export const RequestsPage: React.FC = () => {
     setRefreshing(false);
   };
 
-  const downloads: Row[] = active.map((title) => ({
-    kind: "download",
-    key: title.key,
-    title,
-  }));
+  const rowsOf = (titles: ActiveTitle[]): Row[] =>
+    titles.map((title) => ({ kind: "download", key: title.key, title }));
   const requests: Row[] = waiting.map((request) => ({
     kind: "waiting",
     key: `request-${request.id}`,
     request,
   }));
   const sections = [
-    { title: t("requests.downloading"), data: downloads },
+    { title: t("requests.downloading"), data: rowsOf(active) },
     { title: t("requests.waiting"), data: requests },
+    { title: t("requests.stuck"), data: rowsOf(stuck) },
   ].filter(({ data }) => data.length > 0);
 
   const empty = () => {
