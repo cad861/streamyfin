@@ -22,8 +22,10 @@
   final class DownloadContinuedProcessingKeeper {
     static let shared = DownloadContinuedProcessingKeeper()
 
-    /// Must be declared in BGTaskSchedulerPermittedIdentifiers (see withDownloadLiveActivity.ts).
-    private static let taskIdentifier = "com.fredrikburmester.streamyfin.downloads"
+    /// Must be declared in BGTaskSchedulerPermittedIdentifiers (see withDownloadLiveActivity.ts),
+    /// which names it after the bundle id: a fork has another one than upstream.
+    private static let taskIdentifier =
+      "\(Bundle.main.bundleIdentifier ?? "com.fredrikburmester.streamyfin").downloads"
 
     private let queue = DispatchQueue(
       label: "com.fredrikburmester.streamyfin.downloadkeeper"

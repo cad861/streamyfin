@@ -9,6 +9,7 @@ import type { ExpoConfig } from "expo/config";
 export const FORK = {
   name: "Telly",
   applicationId: "uk.co.chrisdprojects.telly",
+  appleTeamId: "8F77Y77FXW",
 } as const;
 
 export const applyFork = (config: Partial<ExpoConfig>): Partial<ExpoConfig> => {
@@ -16,8 +17,6 @@ export const applyFork = (config: Partial<ExpoConfig>): Partial<ExpoConfig> => {
   // build fails on any other: push notifications need a project of our own,
   // given in GOOGLE_SERVICES_JSON.
   const { googleServicesFile, ...android } = config.android ?? {};
-  // Upstream's Apple team: signing would ask for their certificates.
-  const { appleTeamId: _team, ...ios } = config.ios ?? {};
   // Their Expo project, which our builds have nothing to send to.
   const { eas: _eas, ...extra } = config.extra ?? {};
   const { owner: _owner, updates: _updates, ...rest } = config;
@@ -30,10 +29,12 @@ export const applyFork = (config: Partial<ExpoConfig>): Partial<ExpoConfig> => {
       ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile } : {}),
     },
     ios: {
-      ...ios,
+      ...config.ios,
       bundleIdentifier: FORK.applicationId,
-      ...(process.env.APPLE_TEAM_ID
-        ? { appleTeamId: process.env.APPLE_TEAM_ID }
+      appleTeamId: FORK.appleTeamId,
+      // TestFlight refuses a build number it has already had.
+      ...(process.env.IOS_BUILD_NUMBER
+        ? { buildNumber: process.env.IOS_BUILD_NUMBER }
         : {}),
     },
     extra,

@@ -1,0 +1,134 @@
+name: Telly for iPhone
+
+# Our own build, next to upstream's workflows: it archives the iPhone app on
+# every push to one-app and, once the App Store Connect key is in the
+# repository's secrets, signs it and sends it to TestFlight. Without the key it
+# stops at the archive, which still proves that the app builds.
+#
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (the whole .p8 file). The
+# key needs the Admin role: Apple lets no other one sign for distribution with
+# a certificate it keeps in its cloud.
+
+on:
+  push:
+    branches: [one-app]
+    paths-ignore: ["**/*.md", "docs/**", "e2e/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telly-ios
+  cancel-in-progress: true
+
+jobs:
+  testflight:
+    name: Build and send to TestFlight
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      EXPO_TV: "0"
+      IOS_BUILD_NUMBER: ${{ github.run_number }}
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      ARCHIVE: ${{ github.workspace }}/build/Telly.xcarchive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Metal toolchain
+        run: bun run ios:install-metal-toolchain
+
+      - name: Generate the Xcode project
+        run: bun run prebuild
+
+      # Signed ad hoc, which keeps the entitlements in the app: the export signs
+      # it again for the store. Signing here for real would leave a development
+      # certificate behind at every run, and Apple allows only a few.
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace ios/Telly.xcworkspace -scheme Telly -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            > build.log 2>&1 || {
+              grep -E "error:|\*\* ARCHIVE" build.log | sort -u | head -40
+              tail -60 build.log
+              exit 1
+            }
+
+      - name: What was archived
+        run: |
+          app="$ARCHIVE/Products/Applications/Telly.app"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            plutil -extract CFBundleIdentifier raw "$bundle/Info.plist"
+            plutil -extract CFBundleVersion raw "$bundle/Info.plist"
+            codesign -d --entitlements - --xml "$bundle" 2>/dev/null | plutil -p - || echo "no entitlements"
+          done
+
+      - name: App Store Connect key
+        id: key
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ]; then
+            echo "::notice title=Not sent to TestFlight::The app builds. Add ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 to the repository's secrets to send it."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/key.p8"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      # In two steps: the first one registers the app's identifiers, which the
+      # app has to be created with in App Store Connect before the second works.
+      - name: Sign for the App Store
+        if: steps.key.outputs.present == 'true'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          options() {
+            cat <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$1</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>8F77Y77FXW</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          }
+          options export > "$RUNNER_TEMP/export.plist"
+          options upload > "$RUNNER_TEMP/upload.plist"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath build/signed \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Send to TestFlight
+        if: steps.key.outputs.present == 'true'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath build/upload \
+            -exportOptionsPlist "$RUNNER_TEMP/upload.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"
