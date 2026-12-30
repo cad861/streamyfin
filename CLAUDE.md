@@ -288,7 +288,7 @@ bun run ios:install-metal-toolchain   # Fixes "missing Metal Toolchain" build er
 **Navigation**
 - File based routing under `app/`.
 - Tab groups: `(home)`, `(search)`, `(libraries)`, `(pinned)`, `(more)`,
-  `(tv-favorites)`, `(tv-watchlists)`, `(tv-settings)`. The phone bar shows Home,
+  `(tv-requests)`, `(tv-favorites)`, `(tv-watchlists)`, `(tv-settings)`. The phone bar shows Home,
   Search, Library, the one library the user pinned (`tabBarLibrary`, hidden without one,
   its root set by `hooks/usePinnedLibraryRoot.ts`) and More, a menu for what it has no
   room for: favorites, watchlists, custom links, sessions and settings. Downloads stay a

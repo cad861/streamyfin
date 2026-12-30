@@ -36,6 +36,14 @@ export const MoreMenu: React.FC = () => {
         style={{ paddingTop: Platform.OS === "android" ? 10 : 0 }}
       >
         <ListGroup title={t("more.your_media")}>
+          {Boolean(settings?.seerrServerUrl) && (
+            <ListItem
+              icon='cloud-download-outline'
+              title={t("requests.title")}
+              showArrow
+              onPress={() => router.push("/(auth)/(tabs)/(more)/requests")}
+            />
+          )}
           <ListItem
             icon='heart-outline'
             title={t("tabs.favorites")}

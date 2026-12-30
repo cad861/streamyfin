@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ConfigContext } from "expo/config";
 import { TV_LAUNCH_LOGO_ASSET } from "@/constants/TVLaunch";
 import resolveConfig from "./app.config";
+import { FORK } from "./fork.config";
 import type { WithCastOptions } from "./plugins/withCast";
 
 // Google Play rejects any new app or update that targets a lower API level
@@ -183,9 +184,7 @@ test("takes the build number of the IPA a repack starts from", () => {
       config: structuredClone(appJson.expo),
     } as ConfigContext);
     expect(resolved.ios?.buildNumber).toBe("309");
-    expect(resolved.ios?.bundleIdentifier).toBe(
-      appJson.expo.ios.bundleIdentifier,
-    );
+    expect(resolved.ios?.bundleIdentifier).toBe(FORK.applicationId);
   } finally {
     if (previous === undefined) delete process.env.REPACK_IOS_BUILD_NUMBER;
     else process.env.REPACK_IOS_BUILD_NUMBER = previous;
@@ -217,12 +216,19 @@ const androidWithGoogleServices = (path?: string) => {
 test("takes the Google services file from the environment and keeps the rest of the Android config", () => {
   expect(androidWithGoogleServices("/tmp/from-env.json")).toEqual({
     ...appJson.expo.android,
+    package: FORK.applicationId,
     googleServicesFile: "/tmp/from-env.json",
   });
 });
 
-test("keeps the committed Google services file without the environment override", () => {
-  expect(androidWithGoogleServices()).toEqual(appJson.expo.android);
+// The committed one is upstream's, for their package name only: Gradle refuses
+// to build any other with it.
+test("leaves upstream's Google services file out", () => {
+  const { googleServicesFile: _, ...android } = appJson.expo.android;
+  expect(androidWithGoogleServices()).toEqual({
+    ...android,
+    package: FORK.applicationId,
+  });
 });
 
 const readPngDimensions = (assetPath: string) => {

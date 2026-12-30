@@ -3,6 +3,7 @@
 import "tsx/cjs";
 import { execFileSync } from "node:child_process";
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { applyFork } from "./fork.config";
 import type { WithCastOptions } from "./plugins/withCast";
 
 // Build metadata, injected into `extra.build` and read at runtime via
@@ -124,5 +125,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     };
   }
 
-  return config as ExpoConfig;
+  return applyFork(config) as ExpoConfig;
 };

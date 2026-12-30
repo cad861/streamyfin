@@ -7,6 +7,7 @@ describe("tvTabGroups", () => {
     expect(tvTabGroups(true)).toEqual([
       "(home)",
       "(search)",
+      "(tv-requests)",
       "(tv-favorites)",
       "(tv-watchlists)",
       "(libraries)",
@@ -18,6 +19,7 @@ describe("tvTabGroups", () => {
     expect(tvTabGroups(false)).toEqual([
       "(home)",
       "(search)",
+      "(tv-requests)",
       "(tv-favorites)",
       "(libraries)",
       "(tv-settings)",

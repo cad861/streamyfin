@@ -71,6 +71,15 @@ export default function MoreLayout() {
           }}
         />
         <Stack.Screen
+          name='requests/index'
+          options={{
+            title: t("requests.title"),
+            headerShown: !Platform.isTV,
+            headerTransparent: Platform.OS === "ios",
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name='sessions/index'
           options={{
             title: t("home.sessions.title"),

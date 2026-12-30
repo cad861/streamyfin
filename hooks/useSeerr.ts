@@ -7,6 +7,7 @@ import { Image as NativeImage } from "react-native";
 import {
   SEERR_COOKIES_STORAGE_KEY,
   SEERR_PUBLIC_SETTINGS_STALE_MS,
+  SEERR_TRACKED_MEDIA_TAKE,
   SEERR_USER_STORAGE_KEY,
 } from "@/constants/Seerr";
 import { storage } from "@/utils/mmkv";
@@ -468,6 +469,17 @@ export class SeerrApi {
     return this.axios
       ?.get<MediaResultsResponse>(Endpoints.API_V1 + Endpoints.MEDIA, {
         params: { filter: "allavailable", take: 20, sort: "mediaAdded" },
+      })
+      .then(({ data }) => data);
+  }
+
+  /** What Seerr knows of the titles in one state, the last to change first. */
+  async trackedMedia(
+    filter: "processing" | "partial",
+  ): Promise<MediaResultsResponse> {
+    return this.axios
+      ?.get<MediaResultsResponse>(Endpoints.API_V1 + Endpoints.MEDIA, {
+        params: { filter, take: SEERR_TRACKED_MEDIA_TAKE, sort: "modified" },
       })
       .then(({ data }) => data);
   }

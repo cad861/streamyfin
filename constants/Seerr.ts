@@ -79,6 +79,16 @@ export const SEERR_REQUEST_CARD_POSTER = { width: 80, height: 120 } as const;
  */
 export const SEERR_DOWNLOAD_REFRESH_MS = 15_000;
 
+/**
+ * The Requests page: how many titles of each state it looks through for
+ * downloads, how many requests, and how many downloads a title lists before it
+ * counts the rest, on a phone and on a TV, whose card has a poster's height.
+ */
+export const SEERR_TRACKED_MEDIA_TAKE = 200;
+export const SEERR_WAITING_REQUESTS_TAKE = 100;
+export const SEERR_DOWNLOAD_LINES = 3;
+export const SEERR_TV_DOWNLOAD_LINES = 2;
+
 /** The fade at the edge of a request card's season row where more is hidden. */
 export const SEERR_PILL_FADE_WIDTH = 20;
 

@@ -1493,6 +1493,23 @@
   "more": {
     "your_media": "Your media"
   },
+  "requests": {
+    "title": "Requests",
+    "downloading": "Downloading",
+    "waiting": "Waiting",
+    "nothing": "Nothing is downloading or waiting. Search for a film or series to request it.",
+    "not_connected": "Connect Seerr in Settings to see your requests and downloads here.",
+    "failed": "Could not reach Seerr",
+    "time_left": "{{time}} left",
+    "more_downloads": "+{{count}} more",
+    "state": {
+      "downloading": "Downloading",
+      "queued": "Queued",
+      "paused": "Paused",
+      "importing": "Adding to library",
+      "attention": "Needs attention"
+    }
+  },
   "music": {
     "title": "Music",
     "queue": "Queue",

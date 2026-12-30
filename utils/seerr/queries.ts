@@ -14,6 +14,7 @@ export const isSeerrQuery = (queryKey: readonly unknown[]): boolean =>
 const TOUCHED_KINDS = [
   "recent_requests",
   "requests",
+  "downloads",
   "quota",
   "discover",
   "genre",

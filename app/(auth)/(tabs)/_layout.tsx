@@ -61,6 +61,7 @@ function TVTabLayout() {
     const labels: Record<TVTabGroup, string> = {
       "(home)": t("tabs.home"),
       "(search)": t("tabs.search"),
+      "(tv-requests)": t("requests.title"),
       "(tv-favorites)": t("tabs.favorites"),
       "(tv-watchlists)": t("watchlists.title"),
       "(libraries)": t("tabs.library"),
@@ -215,6 +216,16 @@ function NativeTabsLayout() {
               />
             </NativeTabs.Trigger>
             {/* The TV bar keeps every section as a tab (utils/tvTabs.ts). */}
+            <NativeTabs.Trigger
+              name='(tv-requests)'
+              hidden={!Platform.isTV}
+              disablePopToTop
+            >
+              <NativeTabs.Trigger.Label>
+                {t("requests.title")}
+              </NativeTabs.Trigger.Label>
+              <NativeTabs.Trigger.Icon sf='arrow.down.circle.fill' />
+            </NativeTabs.Trigger>
             <NativeTabs.Trigger
               name='(tv-favorites)'
               hidden={!Platform.isTV}
