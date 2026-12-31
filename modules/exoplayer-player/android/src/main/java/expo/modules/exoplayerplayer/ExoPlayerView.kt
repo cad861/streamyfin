@@ -31,6 +31,7 @@ import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -150,7 +151,10 @@ class ExoPlayerView(context: Context, appContext: AppContext) : ExpoView(context
         // Binding byte pool: caps the allocator's total high-water. Loading
         // stops in the (min, max) band once reached; the forced below-min
         // load ignores it, which is what keeps starvation impossible.
-        private const val TARGET_BUFFER_BYTES = 100663296
+        private val TARGET_BUFFER_BYTES = targetBufferBytes(Runtime.getRuntime().maxMemory())
+        // Under this many bytes the forward buffer is topped up all the time,
+        // past MAX_BUFFER_MS too: see SteadyLoadControl.
+        private val STEADY_BUFFER_BYTES = TARGET_BUFFER_BYTES / 2
     }
 
     // Event dispatchers — names must match the Events() declaration in the module.
@@ -580,7 +584,7 @@ class ExoPlayerView(context: Context, appContext: AppContext) : ExpoView(context
         applySubtitleStyle()
     }
 
-    private fun buildLoadControl(): DefaultLoadControl {
+    private fun buildLoadControl(): LoadControl {
         // The mpv cache settings (cacheConfig) are deliberately NOT consulted:
         // the settings UI hides them when ExoPlayer is the engine, so a stale
         // persisted value must not steer playback it cannot explain.
@@ -594,7 +598,7 @@ class ExoPlayerView(context: Context, appContext: AppContext) : ExpoView(context
         // with less than 500ms of buffered media data" in exactly that
         // state). Under true, loading below min never stops, so that state is
         // impossible. See the companion constants for the pool.
-        return DefaultLoadControl.Builder()
+        val media3 = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 /* minBufferMs = */ MIN_BUFFER_MS,
                 /* maxBufferMs = */ MAX_BUFFER_MS,
@@ -605,6 +609,7 @@ class ExoPlayerView(context: Context, appContext: AppContext) : ExpoView(context
             .setPrioritizeTimeOverSizeThresholds(true)
             .setBackBuffer(BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
             .build()
+        return SteadyLoadControl(media3, STEADY_BUFFER_BYTES)
     }
 
     private fun loadInternal(config: VideoLoadConfig) {

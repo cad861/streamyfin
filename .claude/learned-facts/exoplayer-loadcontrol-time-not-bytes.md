@@ -88,3 +88,16 @@ is a kill, not a crash.
 **⚠ TWIN**: the LoadControl constants live duplicated in both files (the
 Kotlin modules are independent). The original bug survived in one copy after
 being fixed in the other — change them in lockstep.
+
+## 2026-12-31: a slow server drained the buffer (`SteadyLoadControl`)
+
+On a Fire TV Stick (AFTSS) a 1.6 Mbps file froze for 8 s with
+`Rebuffer: pos=1572s buffered=0.068s`: the server sent nothing for about 12 s,
+Wi-Fi idle and healthy. media3 fills to MAX (30 s), stops, and loads again only
+at MIN (5 s), so what is left when a gap starts can be as little as 5 s.
+`SteadyLoadControl` (twin files) wraps the DefaultLoadControl and keeps loading,
+up to 60 s, while the allocator holds less than half the byte pool. Raising
+MIN_BUFFER_MS instead would bring the OOM back: below MIN the bytes are ignored.
+
+The pool now follows the heap (`targetBufferBytes`): 96 MiB of 256 MB as before,
+48 MiB of the 128 MB this stick gives an app (`dalvik.vm.heapgrowthlimit`).

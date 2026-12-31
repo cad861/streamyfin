@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -147,7 +148,10 @@ class ExoPlayerEngine(private val context: Context) : PlayerEngine {
         // Binding byte pool: caps the allocator's total high-water. Loading
         // stops in the (min, max) band once reached; the forced below-min
         // load ignores it, which is what keeps starvation impossible.
-        private const val TARGET_BUFFER_BYTES = 100663296
+        private val TARGET_BUFFER_BYTES = targetBufferBytes(Runtime.getRuntime().maxMemory())
+        // Under this many bytes the forward buffer is topped up all the time,
+        // past MAX_BUFFER_MS too: see SteadyLoadControl.
+        private val STEADY_BUFFER_BYTES = TARGET_BUFFER_BYTES / 2
 
         // Stall watchdog (StallWatchdog): once media has flowed since the last
         // load or seek, buffering while playing with an (almost) empty forward
@@ -488,7 +492,7 @@ class ExoPlayerEngine(private val context: Context) : PlayerEngine {
         player = null
     }
 
-    private fun buildLoadControl(): DefaultLoadControl {
+    private fun buildLoadControl(): LoadControl {
         // The mpv cache settings (cacheConfig) are deliberately NOT consulted:
         // the settings UI hides them when ExoPlayer is the engine, so a stale
         // persisted value must not steer playback it cannot explain.
@@ -502,7 +506,7 @@ class ExoPlayerEngine(private val context: Context) : PlayerEngine {
         // with less than 500ms of buffered media data" in exactly that
         // state). Under true, loading below min never stops, so that state is
         // impossible. See the companion constants for the pool.
-        return DefaultLoadControl.Builder()
+        val media3 = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 /* minBufferMs = */ MIN_BUFFER_MS,
                 /* maxBufferMs = */ MAX_BUFFER_MS,
@@ -513,6 +517,7 @@ class ExoPlayerEngine(private val context: Context) : PlayerEngine {
             .setPrioritizeTimeOverSizeThresholds(true)
             .setBackBuffer(BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
             .build()
+        return SteadyLoadControl(media3, STEADY_BUFFER_BYTES)
     }
 
     private fun ensurePlayer() {
