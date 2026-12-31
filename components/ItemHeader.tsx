@@ -2,6 +2,7 @@ import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import type React from "react";
 import { View, type ViewProps } from "react-native";
 import { GenreTags } from "./GenreTags";
+import { DeleteFromServerButton } from "./item/DeleteFromServerButton";
 import { MoviesTitleHeader } from "./movies/MoviesTitleHeader";
 import { Ratings } from "./Ratings";
 import { EpisodeTitleHeader } from "./series/EpisodeTitleHeader";
@@ -30,7 +31,10 @@ export const ItemHeader: React.FC<Props> = ({ item, ...props }) => {
       <View className='flex flex-col' {...props}>
         <View className='flex flex-row items-center justify-between'>
           <Ratings item={item} className='mb-2' />
-          <ItemActions item={item} />
+          <View className='flex-row items-center'>
+            <ItemActions item={item} />
+            {item.Type === "Movie" && <DeleteFromServerButton item={item} />}
+          </View>
         </View>
         {item.Type === "Episode" && (
           <View>

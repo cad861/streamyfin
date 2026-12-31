@@ -644,6 +644,13 @@ export class SeerrApi {
       });
   }
 
+  /** Forgets a title and its requests, so that it can be asked for again. */
+  async forgetMedia(mediaId: number) {
+    await this.axios.delete(
+      `${Endpoints.API_V1 + Endpoints.MEDIA}/${mediaId}`,
+    );
+  }
+
   /** The Radarr or Sonarr servers with their keys, which only an administrator gets. */
   async arrServers(type: "radarr" | "sonarr"): Promise<ArrServer[]> {
     const { data } = await this.axios.get<unknown>(

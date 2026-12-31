@@ -1498,6 +1498,17 @@
   "more": {
     "your_media": "Your media"
   },
+  "server_delete": {
+    "button": "Delete from the server",
+    "title": "Delete \"{{name}}\" from the server?",
+    "message": "It is deleted from the server's disks for everyone, along with its original download. This can't be undone.",
+    "message_with_size": "{{size}} is deleted from the server's disks for everyone, along with its original download. This can't be undone.",
+    "confirm": "Delete",
+    "done": "Deleted from the server",
+    "download_left": "Deleted from the library, but its original download is still in the download client",
+    "failed": "Could not delete it from the server",
+    "not_allowed": "It isn't in Radarr or Sonarr, and your Jellyfin account can't delete it"
+  },
   "requests": {
     "title": "Requests",
     "downloading": "Downloading",

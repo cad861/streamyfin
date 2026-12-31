@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { View } from "react-native";
 import { plainText } from "@/utils/textTools";
 import { Text } from "../common/Text";
+import { DeleteFromServerButton } from "../item/DeleteFromServerButton";
 import { ItemCredits } from "../item/ItemCredits";
 import { Ratings } from "../Ratings";
 import { ItemActions } from "./SeriesActions";
@@ -71,7 +72,10 @@ export const SeriesHeader = ({ item }: Props) => {
           them pulled the badge row up towards the year. */}
       <View className='flex flex-row items-start justify-between mb-2'>
         <Ratings item={item} className='flex-1 mr-2' />
-        <ItemActions item={item} />
+        <View className='flex-row items-center'>
+          <ItemActions item={item} />
+          <DeleteFromServerButton item={item} />
+        </View>
       </View>
       <Text>{plainText(item.Overview ?? "")}</Text>
       <ItemCredits people={item.People} className='mt-4' />

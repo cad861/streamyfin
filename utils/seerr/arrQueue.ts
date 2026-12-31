@@ -185,11 +185,16 @@ const checkClient = (address: string, apiKey: string) => {
     .catch(() => undefined);
 };
 
-const readQueue = async (
+/** Reads from a server, at whichever of its addresses answers from here. */
+export const readArr = async <T>(
   type: "radarr" | "sonarr",
   server: ArrServer,
   seerrUrl: string,
-): Promise<QueueRecord[]> => {
+  path: string,
+  params: Record<string, unknown>,
+  /** Something else can answer on that port, with a page of its own. */
+  isAnswer: (data: T | undefined) => boolean,
+): Promise<{ address: string; data: T }> => {
   const known = serverKey(type, server, seerrUrl);
   const last = answeredAt.get(known);
   const addresses = arrAddresses(server, seerrUrl);
@@ -198,31 +203,43 @@ const readQueue = async (
     ? [last, ...addresses.filter((other) => other !== last)]
     : addresses) {
     try {
-      const { data } = await axios.get<{ records?: QueueRecord[] }>(
-        `${address}/api/v3/queue`,
-        {
-          params: {
-            pageSize: ARR_QUEUE_PAGE_SIZE,
-            includeMovie: true,
-            includeSeries: true,
-            includeEpisode: true,
-          },
-          headers: { "X-Api-Key": server.apiKey },
-          timeout: ARR_QUEUE_TIMEOUT_MS,
-        },
-      );
-      // Something else can answer on that port, with a page of its own.
-      if (!Array.isArray(data?.records)) throw new Error("Not a queue");
+      const { data } = await axios.get<T>(`${address}/api/v3/${path}`, {
+        params,
+        headers: { "X-Api-Key": server.apiKey },
+        timeout: ARR_QUEUE_TIMEOUT_MS,
+      });
+      if (!isAnswer(data)) throw new Error("Not an answer of its own");
       answeredAt.set(known, address);
-      if (data.records.some(({ sizeleft }) => sizeleft > 0))
-        checkClient(address, server.apiKey);
-      return data.records;
+      return { address, data };
     } catch (e) {
       failure = e;
     }
   }
   answeredAt.delete(known);
   throw failure;
+};
+
+const readQueue = async (
+  type: "radarr" | "sonarr",
+  server: ArrServer,
+  seerrUrl: string,
+): Promise<QueueRecord[]> => {
+  const { address, data } = await readArr<{ records: QueueRecord[] }>(
+    type,
+    server,
+    seerrUrl,
+    "queue",
+    {
+      pageSize: ARR_QUEUE_PAGE_SIZE,
+      includeMovie: true,
+      includeSeries: true,
+      includeEpisode: true,
+    },
+    (answer) => Array.isArray(answer?.records),
+  );
+  if (data.records.some(({ sizeleft }) => sizeleft > 0))
+    checkClient(address, server.apiKey);
+  return data.records;
 };
 
 /** One entry per title, when two servers fetch the same one. */
