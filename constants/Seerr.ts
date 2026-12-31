@@ -90,6 +90,14 @@ export const SEERR_DOWNLOAD_LINES = 3;
 /** How often Radarr's and Sonarr's own queues are read, and how long one may take. */
 export const ARR_QUEUE_REFRESH_MS = 5_000;
 export const ARR_QUEUE_TIMEOUT_MS = 5_000;
+/**
+ * How often Radarr and Sonarr are told to look at their download client while
+ * something downloads and the page is open: left alone they look once a minute,
+ * and a film can come down in two.
+ */
+export const ARR_CLIENT_CHECK_MS = 10_000;
+/** A search for releases asks every indexer in turn, and takes as long as the slowest. */
+export const ARR_RELEASES_TIMEOUT_MS = 120_000;
 /** All of a queue in one answer: ten entries is what they give unless asked. */
 export const ARR_QUEUE_PAGE_SIZE = 1000;
 /** How long the servers' addresses stand before Seerr is asked again. */

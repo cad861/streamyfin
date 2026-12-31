@@ -3,10 +3,10 @@ import { useIsFocused } from "expo-router";
 import { useMemo } from "react";
 import {
   ARR_QUEUE_REFRESH_MS,
-  ARR_SERVERS_STALE_MS,
   SEERR_DOWNLOAD_REFRESH_MS,
   SEERR_WAITING_REQUESTS_TAKE,
 } from "@/constants/Seerr";
+import { useArrServers } from "@/hooks/useArrServers";
 import { useSeerr } from "@/hooks/useSeerr";
 import { readQueues } from "@/utils/seerr/arrQueue";
 import {
@@ -15,11 +15,7 @@ import {
   isStuck,
   waitingRequests,
 } from "@/utils/seerr/downloads";
-import {
-  canSeeRecentlyAdded,
-  hasPermission,
-  Permission,
-} from "@/utils/seerr/permissions";
+import { canSeeRecentlyAdded } from "@/utils/seerr/permissions";
 import { MediaType } from "@/utils/seerr/types";
 
 /**
@@ -28,22 +24,11 @@ import { MediaType } from "@/utils/seerr/types";
  * reached from here is left undefined.
  */
 const useArrQueues = () => {
-  const { seerrApi, seerrUser } = useSeerr();
+  const { seerrApi } = useSeerr();
   const focused = useIsFocused();
-  const admin = hasPermission([Permission.ADMIN], seerrUser?.permissions ?? 0);
-  const { data: servers, isPending } = useQuery({
-    queryKey: ["seerr", "arr-servers"],
-    queryFn: async () => {
-      const [radarr, sonarr] = await Promise.all([
-        seerrApi!.arrServers("radarr"),
-        seerrApi!.arrServers("sonarr"),
-      ]);
-      return { radarr, sonarr };
-    },
-    enabled: !!seerrApi && admin && focused,
-    staleTime: ARR_SERVERS_STALE_MS,
+  const { servers, isPending, admin, seerrUrl } = useArrServers({
+    enabled: focused,
   });
-  const seerrUrl = seerrApi?.axios.defaults.baseURL ?? "";
   const queues = useQuery({
     queryKey: ["seerr", "arr-queues", seerrUrl],
     queryFn: async () => {

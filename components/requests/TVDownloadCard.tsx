@@ -12,6 +12,7 @@ import {
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useDownloadCard } from "@/hooks/useDownloadCard";
+import { useTVDownloadActions } from "@/hooks/useTVDownloadActions";
 import { scaleSize } from "@/utils/scaleSize";
 import type { ActiveTitle } from "@/utils/seerr/downloads";
 
@@ -22,6 +23,7 @@ export const TVDownloadCard: React.FC<{ download: ActiveTitle }> = ({
   download,
 }) => {
   const router = useRouter();
+  const manage = useTVDownloadActions();
   const typography = useScaledTVTypography();
   const { details, title, posterSrc, backdropSrc, lines, moreText } =
     useDownloadCard(download, SEERR_TV_DOWNLOAD_LINES);
@@ -46,6 +48,8 @@ export const TVDownloadCard: React.FC<{ download: ActiveTitle }> = ({
 
   if (!title) return <View style={card} />;
 
+  // Held, the card acts on what moves first, the one on top.
+  const source = lines.find((line) => line.source)?.source;
   // The card has the height of a poster: two bars at most, the rest counted.
   const single = lines.length === 1;
   return (
@@ -57,6 +61,7 @@ export const TVDownloadCard: React.FC<{ download: ActiveTitle }> = ({
           params: { id: String(details.id), mediaType: download.mediaType },
         });
       }}
+      onLongPress={source && (() => manage(source, title))}
     >
       <View style={card}>
         {!!backdropSrc && (

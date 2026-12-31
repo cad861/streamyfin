@@ -18,6 +18,19 @@ import {
 export type DownloadState =
   "downloading" | "queued" | "paused" | "importing" | "attention";
 
+/** Where a download stands in Radarr or Sonarr, for an action on it. */
+export interface DownloadSource {
+  server: "radarr" | "sonarr";
+  /** The server's id in Seerr's settings: its key is not carried around. */
+  serverId: number;
+  queueId: number;
+  movieId?: number;
+  seriesId?: number;
+  season?: number;
+  /** Missing for a pack: what replaces it is looked for by season. */
+  episodeId?: number;
+}
+
 /** One download: a film, an episode, or the episodes one release brings. */
 export interface DownloadLine {
   id: string;
@@ -30,6 +43,8 @@ export interface DownloadLine {
   completesAt?: number;
   /** What Radarr or Sonarr says is wrong, in its own words. */
   reason?: string;
+  /** Only when it was read from Radarr or Sonarr, by an administrator. */
+  source?: DownloadSource;
 }
 
 /** A title with at least one download under way. */

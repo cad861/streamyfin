@@ -58,6 +58,7 @@ export const useDownloadCard = (
     lines: lines.slice(0, shown).map((line) => ({
       id: line.id,
       progress: line.progress,
+      source: line.source,
       moving: line.state === "downloading" || line.state === "importing",
       label: [episodesLabel(line.episodes), status(line)]
         .filter(Boolean)

@@ -63,6 +63,20 @@ export const TVRequestsPage: React.FC = () => {
         paddingBottom: sizes.padding.horizontal,
       }}
     >
+      {[...active, ...stuck].some(({ lines }) =>
+        lines.some(({ source }) => source),
+      ) && (
+        <Text
+          style={{
+            fontSize: typography.callout,
+            color: Colors.foregroundMuted,
+            paddingHorizontal: sizes.padding.horizontal,
+            paddingBottom: sizes.padding.horizontal / 3,
+          }}
+        >
+          {t("requests.manage_hint_tv")}
+        </Text>
+      )}
       {active.length > 0 && (
         <TVSeerrRow
           title={t("requests.downloading")}

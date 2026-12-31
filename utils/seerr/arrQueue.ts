@@ -1,10 +1,16 @@
 import axios from "axios";
-import { ARR_QUEUE_PAGE_SIZE, ARR_QUEUE_TIMEOUT_MS } from "@/constants/Seerr";
+import {
+  ARR_CLIENT_CHECK_MS,
+  ARR_QUEUE_PAGE_SIZE,
+  ARR_QUEUE_TIMEOUT_MS,
+  ARR_RELEASES_TIMEOUT_MS,
+} from "@/constants/Seerr";
 import { writeToLog } from "@/utils/log";
 import {
   type ActiveTitle,
   byProgress,
   type DownloadLine,
+  type DownloadSource,
   type DownloadState,
   downloadState,
   progressOf,
@@ -39,6 +45,9 @@ export interface QueueRecord {
   errorMessage?: string;
   estimatedCompletionTime?: string;
   downloadId?: string;
+  movieId?: number;
+  seriesId?: number;
+  episodeId?: number;
   movie?: { title?: string; tmdbId?: number };
   series?: { id?: number; title?: string; tmdbId?: number };
   episode?: { seasonNumber: number; episodeNumber: number };
@@ -87,6 +96,7 @@ const stateOf = (record: QueueRecord): DownloadState => {
 export const queueTitles = (
   type: "radarr" | "sonarr",
   records: QueueRecord[],
+  serverId?: number,
 ): ActiveTitle[] => {
   const mediaType = type === "radarr" ? MediaType.MOVIE : MediaType.TV;
   const titles = new Map<
@@ -114,7 +124,22 @@ export const queueTitles = (
       state,
       completesAt: Number.isNaN(completesAt) ? undefined : completesAt,
       reason: state === "attention" ? reasonOf(record) : undefined,
+      source:
+        serverId === undefined
+          ? undefined
+          : {
+              server: type,
+              serverId,
+              queueId: record.id,
+              movieId: record.movieId,
+              seriesId: record.seriesId,
+              season: record.episode?.seasonNumber,
+              episodeId: record.episodeId,
+            },
     };
+    // A second episode makes it a pack, which one episode does not stand for.
+    if (line.source && line.source.episodeId !== record.episodeId)
+      line.source.episodeId = undefined;
     if (record.episode)
       line.episodes.push({
         season: record.episode.seasonNumber,
@@ -133,12 +158,39 @@ export const queueTitles = (
 /** The address each server last answered at, so that a poll does not search again. */
 const answeredAt = new Map<string, string>();
 
+const serverKey = (
+  type: "radarr" | "sonarr",
+  server: ArrServer,
+  seerrUrl: string,
+) => `${type}-${server.id}-${seerrUrl}`;
+
+/** When each address was last told to look at its download client. */
+const checkedAt = new Map<string, number>();
+
+/**
+ * What the Refresh button of Radarr's and Sonarr's own queue does. Nothing
+ * waits for it: the next poll reads what it changed.
+ */
+const checkClient = (address: string, apiKey: string) => {
+  const now = Date.now();
+  if (now - (checkedAt.get(address) ?? 0) < ARR_CLIENT_CHECK_MS) return;
+  checkedAt.set(address, now);
+  axios
+    .post(
+      `${address}/api/v3/command`,
+      { name: "RefreshMonitoredDownloads" },
+      { headers: { "X-Api-Key": apiKey }, timeout: ARR_QUEUE_TIMEOUT_MS },
+    )
+    // Without it the queue only moves once a minute, as it did.
+    .catch(() => undefined);
+};
+
 const readQueue = async (
   type: "radarr" | "sonarr",
   server: ArrServer,
   seerrUrl: string,
 ): Promise<QueueRecord[]> => {
-  const known = `${type}-${server.id}-${seerrUrl}`;
+  const known = serverKey(type, server, seerrUrl);
   const last = answeredAt.get(known);
   const addresses = arrAddresses(server, seerrUrl);
   let failure: unknown;
@@ -162,6 +214,8 @@ const readQueue = async (
       // Something else can answer on that port, with a page of its own.
       if (!Array.isArray(data?.records)) throw new Error("Not a queue");
       answeredAt.set(known, address);
+      if (data.records.some(({ sizeleft }) => sizeleft > 0))
+        checkClient(address, server.apiKey);
       return data.records;
     } catch (e) {
       failure = e;
@@ -169,6 +223,21 @@ const readQueue = async (
   }
   answeredAt.delete(known);
   throw failure;
+};
+
+/** One entry per title, when two servers fetch the same one. */
+const merged = (lists: ActiveTitle[][]): ActiveTitle[] => {
+  const titles = new Map<string, ActiveTitle>();
+  for (const title of lists.flat()) {
+    const same = titles.get(title.key);
+    titles.set(
+      title.key,
+      same
+        ? { ...same, lines: [...same.lines, ...title.lines].sort(byProgress) }
+        : title,
+    );
+  }
+  return [...titles.values()];
 };
 
 /**
@@ -195,7 +264,9 @@ export const readQueues = async (
     const queues = await Promise.all(
       distinct.map((server) => readQueue(type, server, seerrUrl)),
     );
-    return queueTitles(type, queues.flat());
+    return merged(
+      queues.map((records, i) => queueTitles(type, records, distinct[i].id)),
+    );
   } catch (e) {
     writeToLog(
       "WARN",
@@ -203,4 +274,99 @@ export const readQueues = async (
     );
     return undefined;
   }
+};
+
+/** A copy an indexer has of a film or an episode, as Radarr and Sonarr list it. */
+export interface ArrRelease {
+  guid: string;
+  indexerId: number;
+  title: string;
+  size: number;
+  protocol?: string;
+  /** Torrents only: how many people have the whole of it. */
+  seeders?: number;
+  quality?: { quality?: { name?: string } };
+  /** Why it would not have been picked by itself. */
+  rejections?: string[];
+}
+
+export interface ArrTarget {
+  server: ArrServer;
+  seerrUrl: string;
+  source: DownloadSource;
+}
+
+/**
+ * Where to send an action: the address the queue was just read at. No other is
+ * tried after it, or an answer lost on the way would act twice.
+ */
+const actionOn = ({ server, seerrUrl, source }: ArrTarget) => ({
+  address:
+    answeredAt.get(serverKey(source.server, server, seerrUrl)) ??
+    arrAddresses(server, seerrUrl)[0],
+  headers: { "X-Api-Key": server.apiKey },
+});
+
+/** Whether there is enough to look for another copy by. */
+export const canReplace = ({
+  movieId,
+  episodeId,
+  seriesId,
+  season,
+}: DownloadSource): boolean =>
+  !!movieId || !!episodeId || (!!seriesId && season !== undefined);
+
+/** Every copy the indexers have, those most people share first. */
+export const findReleases = async (
+  target: ArrTarget,
+  signal?: AbortSignal,
+): Promise<ArrRelease[]> => {
+  const { address, headers } = actionOn(target);
+  const { movieId, episodeId, seriesId, season } = target.source;
+  const { data } = await axios.get<ArrRelease[]>(`${address}/api/v3/release`, {
+    params: movieId
+      ? { movieId }
+      : episodeId
+        ? { episodeId }
+        : { seriesId, seasonNumber: season },
+    headers,
+    timeout: ARR_RELEASES_TIMEOUT_MS,
+    signal,
+  });
+  if (!Array.isArray(data)) throw new Error("Not a list of releases");
+  return [...data].sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0));
+};
+
+/**
+ * Stops a download, deletes what it fetched, and keeps the same copy from being
+ * picked again. With `another`, the server looks for the next best by itself.
+ */
+export const stopDownload = async (
+  target: ArrTarget,
+  { another = false }: { another?: boolean } = {},
+): Promise<void> => {
+  const { address, headers } = actionOn(target);
+  await axios.delete(`${address}/api/v3/queue/${target.source.queueId}`, {
+    params: {
+      removeFromClient: true,
+      blocklist: true,
+      skipRedownload: !another,
+    },
+    headers,
+    timeout: ARR_RELEASES_TIMEOUT_MS,
+  });
+};
+
+/** Fetches the copy chosen, and only then stops the one it replaces. */
+export const replaceDownload = async (
+  target: ArrTarget,
+  { guid, indexerId }: Pick<ArrRelease, "guid" | "indexerId">,
+): Promise<void> => {
+  const { address, headers } = actionOn(target);
+  await axios.post(
+    `${address}/api/v3/release`,
+    { guid, indexerId },
+    { headers, timeout: ARR_RELEASES_TIMEOUT_MS },
+  );
+  await stopDownload(target);
 };

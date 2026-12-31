@@ -2,11 +2,15 @@ import axios from "axios";
 import {
   type ArrServer,
   arrAddresses,
+  canReplace,
+  findReleases,
   type QueueRecord,
   queueTitles,
   readQueues,
+  replaceDownload,
+  stopDownload,
 } from "./arrQueue";
-import { isStuck } from "./downloads";
+import { type DownloadSource, isStuck } from "./downloads";
 
 const SEERR = "http://192.168.1.10:5055";
 const server = (over: Partial<ArrServer> = {}): ArrServer => ({
@@ -118,9 +122,60 @@ describe("queueTitles", () => {
   });
 });
 
+const get = jest.spyOn(axios, "get");
+const post = jest.spyOn(axios, "post");
+const remove = jest.spyOn(axios, "delete");
+beforeEach(() => {
+  for (const call of [get, post, remove]) {
+    call.mockReset();
+    call.mockResolvedValue({ data: {} });
+  }
+});
+afterAll(() => {
+  for (const call of [get, post, remove]) call.mockRestore();
+});
+
 describe("readQueues", () => {
-  const get = jest.spyOn(axios, "get");
-  afterAll(() => get.mockRestore());
+  // Left alone, Sonarr looks at its download client once a minute: the bar
+  // stood still while the torrent came down.
+  test("has the server look at its download client while something moves", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const moving = [server({ id: 20, hostname: "moving.example" })];
+    get.mockResolvedValue({ data: { records: [record()] } });
+    await readQueues("sonarr", moving, SEERR);
+    await readQueues("sonarr", moving, SEERR);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith(
+      "http://moving.example:8989/api/v3/command",
+      { name: "RefreshMonitoredDownloads" },
+      expect.objectContaining({ headers: { "X-Api-Key": "key" } }),
+    );
+    now.mockReturnValue(1_010_000);
+    await readQueues("sonarr", moving, SEERR);
+    expect(post).toHaveBeenCalledTimes(2);
+    now.mockRestore();
+  });
+
+  test("leaves the client alone when nothing is left to fetch", async () => {
+    get.mockResolvedValue({ data: { records: [record({ sizeleft: 0 })] } });
+    await readQueues(
+      "sonarr",
+      [server({ id: 21, hostname: "idle.example" })],
+      SEERR,
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test("keeps the queue when the server will not be told", async () => {
+    post.mockRejectedValue(new Error("401"));
+    get.mockResolvedValue({ data: { records: [record()] } });
+    const titles = await readQueues(
+      "sonarr",
+      [server({ id: 22, hostname: "deaf.example" })],
+      SEERR,
+    );
+    expect(titles).toHaveLength(1);
+  });
 
   // Ten entries is what Sonarr gives unless asked, and all that Seerr reads.
   test("asks for the whole queue, with the server's key", async () => {
@@ -150,5 +205,95 @@ describe("readQueues", () => {
     get.mockResolvedValue({ data: "<html>" });
     expect(await readQueues("sonarr", [server()], SEERR)).toBeUndefined();
     expect(await readQueues("sonarr", [], SEERR)).toBeUndefined();
+  });
+});
+
+describe("acting on a download", () => {
+  const film: DownloadSource = {
+    server: "radarr",
+    serverId: 0,
+    queueId: 12,
+    movieId: 3,
+  };
+  const target = (source: DownloadSource) => ({
+    server: server({ port: 7878 }),
+    seerrUrl: SEERR,
+    source,
+  });
+  const API = "http://192.168.1.10:7878/api/v3";
+
+  test("knows where each download stands, a pack by its season", () => {
+    const [{ lines }] = queueTitles(
+      "sonarr",
+      [
+        record({ id: 1, seriesId: 5, episodeId: 101 }),
+        record({
+          id: 2,
+          seriesId: 5,
+          episodeId: 102,
+          episode: { seasonNumber: 1, episodeNumber: 2 },
+        }),
+        record({ id: 3, seriesId: 5, episodeId: 103, downloadId: "B" }),
+      ],
+      4,
+    );
+    const pack = lines.find(({ id }) => id === "A")?.source;
+    expect(pack).toMatchObject({ serverId: 4, seriesId: 5, season: 1 });
+    expect(pack?.episodeId).toBeUndefined();
+    expect(lines.find(({ id }) => id === "B")?.source).toMatchObject({
+      queueId: 3,
+      episodeId: 103,
+    });
+    expect(canReplace(pack!)).toBe(true);
+    expect(canReplace({ server: "sonarr", serverId: 0, queueId: 1 })).toBe(
+      false,
+    );
+  });
+
+  test("lists the copies most people share first", async () => {
+    get.mockResolvedValue({
+      data: [
+        { guid: "a", seeders: 1 },
+        { guid: "b", seeders: 98 },
+        { guid: "c" },
+      ],
+    });
+    const found = await findReleases(target(film));
+    expect(found.map(({ guid }) => guid)).toEqual(["b", "a", "c"]);
+    expect(get).toHaveBeenCalledWith(
+      `${API}/release`,
+      expect.objectContaining({ params: { movieId: 3 } }),
+    );
+  });
+
+  test.each([
+    [false, true],
+    [true, false],
+  ])("stops one, looking for another: %s", async (another, skipRedownload) => {
+    await stopDownload(target(film), { another });
+    expect(remove).toHaveBeenCalledWith(
+      `${API}/queue/12`,
+      expect.objectContaining({
+        params: { removeFromClient: true, blocklist: true, skipRedownload },
+      }),
+    );
+  });
+
+  // Losing the one under way for a copy that never came would be worse.
+  test("keeps the download when the new copy is refused", async () => {
+    post.mockRejectedValue(new Error("500"));
+    await expect(
+      replaceDownload(target(film), { guid: "b", indexerId: 2 }),
+    ).rejects.toThrow("500");
+    expect(remove).not.toHaveBeenCalled();
+
+    post.mockResolvedValue({ data: {} });
+    await replaceDownload(target(film), { guid: "b", indexerId: 2 });
+    expect(post).toHaveBeenLastCalledWith(
+      `${API}/release`,
+      { guid: "b", indexerId: 2 },
+      expect.anything(),
+    );
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 });
